@@ -14,7 +14,8 @@ import {
   UserPlus,
   LogOut,
   ShieldCheck,
-  ChevronRight
+  ChevronRight,
+  FolderTree
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useLedgerStore } from '../../store/useLedgerStore';
@@ -41,6 +42,7 @@ export const SettingsView: React.FC = () => {
     setAuthModalOpen,
     setAuthMode,
     setAdminPanelOpen,
+    setActiveTab,
     resetSessionState,
   } = useAppStore();
 
@@ -336,6 +338,30 @@ export const SettingsView: React.FC = () => {
                 ខ្មែរ
               </button>
             </div>
+          </div>
+
+          {/* Categories Shortcut */}
+          <div className="p-4 flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800/80">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-800 dark:text-zinc-200">
+                <FolderTree size={16} />
+              </div>
+              <div>
+                <span className="text-sm font-semibold text-zinc-900 dark:text-white block">
+                  {t('categories', language)}
+                </span>
+                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                  {t('addCategoryOrSub', language)}
+                </span>
+              </div>
+            </div>
+            <button
+              onClick={() => setActiveTab('categories')}
+              className="text-xs px-3.5 py-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-900 dark:text-white font-semibold hover:border-zinc-400 dark:hover:border-zinc-600 transition-all active:scale-95 flex items-center gap-1 cursor-pointer"
+            >
+              <span>{t('manage', language)}</span>
+              <ChevronRight size={13} />
+            </button>
           </div>
 
           {/* Theme Switch (Dark / Light) */}

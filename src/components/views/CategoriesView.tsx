@@ -5,12 +5,12 @@ import { useAppStore } from '../../store/useAppStore';
 import { LedgerRepository } from '../../db/repository';
 import { Icon } from '../common/Icon';
 import { ConfirmModal } from '../common/ConfirmModal';
-import { Plus, Trash2, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import { Plus, Trash2, ArrowDownLeft, ArrowUpRight, BarChart3 } from 'lucide-react';
 import { t } from '../../i18n';
 import { Category } from '@contracts/api';
 
 export const CategoriesView: React.FC = () => {
-  const { setCategoryModalOpen, language } = useAppStore();
+  const { setCategoryModalOpen, setActiveTab, language } = useAppStore();
   const [activeType, setActiveType] = useState<'expense' | 'income'>('expense');
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
 
@@ -57,6 +57,19 @@ export const CategoriesView: React.FC = () => {
           <span>{t('income', language)}</span>
         </button>
       </div>
+
+      {/* Quick Jump Back to Analytics & Budgets */}
+      <button
+        type="button"
+        onClick={() => setActiveTab('analytics')}
+        className="w-full py-2.5 px-4 rounded-2xl bg-zinc-100/80 dark:bg-zinc-900/70 border border-zinc-200 dark:border-zinc-800 hover:border-zinc-400 dark:hover:border-zinc-600 text-zinc-700 dark:text-zinc-300 flex items-center justify-between text-xs font-semibold transition-all active:scale-[0.99] cursor-pointer"
+      >
+        <span className="flex items-center gap-2">
+          <BarChart3 size={15} />
+          <span>{t('analytics', language)} & {t('budget', language)}</span>
+        </span>
+        <ArrowUpRight size={14} className="text-zinc-400" />
+      </button>
 
       {/* Add Category Trigger */}
       <button

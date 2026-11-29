@@ -1,5 +1,86 @@
 import React from 'react';
-import * as LucideIcons from 'lucide-react';
+import {
+  Activity,
+  ArrowRightLeft,
+  Banknote,
+  Briefcase,
+  Building2,
+  Bus,
+  Car,
+  CircleDollarSign,
+  Coffee,
+  Coins,
+  CreditCard,
+  Crown,
+  Film,
+  Fuel,
+  Gift,
+  HeartPulse,
+  Home,
+  Landmark,
+  Laptop,
+  PieChart,
+  PiggyBank,
+  PlusCircle,
+  Repeat,
+  ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
+  Sparkles,
+  Tag,
+  Target,
+  Terminal,
+  TrendingUp,
+  Tv,
+  User,
+  Utensils,
+  Wallet,
+  Wifi,
+  Wrench,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react';
+
+const ICON_MAP: Record<string, LucideIcon> = {
+  Activity,
+  ArrowRightLeft,
+  Banknote,
+  Briefcase,
+  Building2,
+  Bus,
+  Car,
+  CircleDollarSign,
+  Coffee,
+  Coins,
+  CreditCard,
+  Crown,
+  Film,
+  Fuel,
+  Gift,
+  HeartPulse,
+  Home,
+  Landmark,
+  Laptop,
+  PieChart,
+  PiggyBank,
+  PlusCircle,
+  Repeat,
+  ShieldCheck,
+  ShoppingBag,
+  ShoppingCart,
+  Sparkles,
+  Tag,
+  Target,
+  Terminal,
+  TrendingUp,
+  Tv,
+  User,
+  Utensils,
+  Wallet,
+  Wifi,
+  Wrench,
+  Zap,
+};
 
 interface IconProps extends React.SVGProps<SVGSVGElement> {
   name: string;
@@ -9,7 +90,6 @@ interface IconProps extends React.SVGProps<SVGSVGElement> {
 
 export const Icon: React.FC<IconProps> = ({ name, size = 18, className = '', ...props }) => {
   const cleanName = typeof name === 'string' ? name.split('::__apex__:')[0] : 'CircleDollarSign';
-  // Find icon in Lucide collection or fallback to CircleDollarSign
-  const IconComponent = (LucideIcons as any)[cleanName] || LucideIcons.CircleDollarSign;
+  const IconComponent = ICON_MAP[cleanName] || CircleDollarSign;
   return <IconComponent size={size} className={className} {...props} />;
 };

@@ -79,3 +79,22 @@ ApexFinance is a private, local-first, high-velocity Personal Finance Progressiv
 - **PWA Ready**: Offline service worker, web app manifest, mobile responsive bottom navigation, installable.
 - **Bloomberg / Monarch Aesthetic**: High-contrast, clean typography, compact data density options, keyboard hotkeys (`N` for new transaction, `/` for search, `Ctrl+K` for command palette).
 - **Internationalization**: Full i18n support for English (`en`) and Khmer (`km`).
+
+---
+
+### Scope: Phase 2 — Monthly Budgets, Cash-Flow Analytics & Bundle Optimization
+
+#### 8. Cash-Flow Analytics (`AnalyticsView`)
+- **Monthly & Multi-Period Selector**: Navigate month-by-month (`YYYY-MM`) plus presets (`This Month`, `Last 3 Months`, `Last 6 Months`).
+- **Currency-Isolated Aggregation**: Separates KPIs and category charts per ISO currency (`USD`, `KHR`, etc.) so mixed-currency ledgers remain exact.
+- **KPI Strip**: Income, Expenses, Net Cash Flow, and Savings Rate (`%`), respecting Privacy Mode blur.
+- **6-Month Cash Flow Chart & Category Breakdown**: Lightweight pure-SVG bar chart comparing monthly Income vs Expenses plus ranked Category spending bars (correctly splitting split transactions across categories and excluding `transfer` transactions from spending/income).
+
+#### 9. Monthly Category Budgets
+- **Contract**: `Budget` (`id`, `userId`, `categoryId`, `month` as `'YYYY-MM'` or `'recurring'`, `currency`, `amount` in integer minor units, `createdAt`, `updatedAt`).
+- **Progress Tracking**: Computes live spent vs budget limit per category for the active month & currency, highlighting Healthy (`< 80%`), Near Limit (`80–99%`), and Over Budget (`>= 100%`).
+- **Multi-Device Sync**: Bidirectional cloud sync via `budgets` table with automatic metadata fallback (`public.categories` hidden budget envelope) when live Supabase lacks `public.budgets`.
+
+#### 10. Bundle & Performance Optimization
+- Replace wildcard `import * as LucideIcons` in `Icon.tsx` with explicit icon registry.
+- Lazy-load secondary views and heavy modals via `React.lazy` + `Suspense`, plus Vite `manualChunks` splitting.

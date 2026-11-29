@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { LedgerFilter, Account, Transaction, UserProfile } from '@contracts/api';
 import { Language } from '../i18n';
 
-export type MobileTab = 'ledger' | 'accounts' | 'categories' | 'settings';
+export type MobileTab = 'ledger' | 'analytics' | 'accounts' | 'categories' | 'settings';
 
 interface AppState {
   // Mobile Tab Navigation

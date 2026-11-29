@@ -1,5 +1,5 @@
 import { db, recalculateAllAccountBalances } from './db';
-import { Transaction, Account, Category, SavedFilter, LedgerFilter, UserProfile } from '@contracts/api';
+import { Transaction, Account, Category, SavedFilter, LedgerFilter, UserProfile, Budget } from '@contracts/api';
 import { historyManager } from '../utils/history';
 import { CloudSyncService } from './supabase';
 
@@ -569,6 +569,53 @@ export class LedgerRepository {
     await db.savedFilters.delete(id);
   }
 
+  // Monthly Budgets (synced immediately via transactional outbox + zero-config cloud carrier fallback)
+  static async saveBudget(budget: Budget): Promise<Budget> {
+    CloudSyncService.bumpLocalMutationEpoch();
+    const userId = budget.userId || (await this.getActiveUserId());
+    const now = new Date().toISOString();
+    const finalBudget: Budget = {
+      ...budget,
+      userId,
+      createdAt: budget.createdAt || now,
+      updatedAt: now,
+    };
+
+    if (CloudSyncService.isConfigured() && userId) {
+      await CloudSyncService.enqueueOperation('budgets', finalBudget.id, 'upsert', userId);
+    }
+
+    await db.budgets.put(finalBudget);
+
+    if (CloudSyncService.isConfigured() && userId) {
+      const res = await CloudSyncService.syncBudget(finalBudget, userId);
+      if (res.success) {
+        await CloudSyncService.clearQueuedOperation('budgets', finalBudget.id);
+      }
+    }
+
+    return finalBudget;
+  }
+
+  static async deleteBudget(id: string): Promise<void> {
+    CloudSyncService.bumpLocalMutationEpoch();
+    const existing = await db.budgets.get(id);
+    const userId = existing?.userId || (await this.getActiveUserId());
+
+    if (CloudSyncService.isConfigured() && userId) {
+      await CloudSyncService.enqueueOperation('budgets', id, 'delete', userId);
+    }
+
+    await db.budgets.delete(id);
+
+    if (CloudSyncService.isConfigured()) {
+      const res = await CloudSyncService.deleteCloudBudget(id, userId);
+      if (res.success) {
+        await CloudSyncService.clearQueuedOperation('budgets', id);
+      }
+    }
+  }
+
   // User Profile & Authentication
   static async getUserProfile(): Promise<UserProfile | null> {
     const record = await db.settings.get('userProfile');
@@ -814,22 +861,24 @@ export class LedgerRepository {
    * Device-to-Device Data Transfer: Exports full ledger and user profile as portable JSON.
    */
   static async exportAllData(): Promise<string> {
-    const [userProfile, accounts, transactions, categories, savedFilters] = await Promise.all([
+    const [userProfile, accounts, transactions, categories, savedFilters, budgets] = await Promise.all([
       this.getUserProfile(),
       db.accounts.toArray(),
       db.transactions.toArray(),
       db.categories.toArray(),
       db.savedFilters.toArray(),
+      db.budgets.toArray(),
     ]);
 
     const backupPayload = {
-      version: 2,
+      version: 3,
       exportedAt: new Date().toISOString(),
       userProfile,
       accounts,
       transactions,
       categories,
       savedFilters,
+      budgets,
     };
 
     return JSON.stringify(backupPayload, null, 2);
@@ -862,6 +911,10 @@ export class LedgerRepository {
 
     if (Array.isArray(data.categories) && data.categories.length > 0) {
       await db.categories.bulkPut(data.categories);
+    }
+
+    if (Array.isArray(data.budgets) && data.budgets.length > 0) {
+      await db.budgets.bulkPut(data.budgets.map((b: Budget) => ({ ...b, userId: b.userId || activeUserId })));
     }
 
     await recalculateAllAccountBalances();

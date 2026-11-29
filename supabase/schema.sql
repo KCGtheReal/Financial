@@ -88,6 +88,21 @@ CREATE TABLE IF NOT EXISTS public.categories (
 
 CREATE INDEX IF NOT EXISTS idx_categories_user_id ON public.categories (user_id);
 
+-- 4C. MONTHLY CATEGORY BUDGETS TABLE
+CREATE TABLE IF NOT EXISTS public.budgets (
+  id TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES public.users(id) ON DELETE CASCADE,
+  category_id TEXT NOT NULL,
+  month TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  amount NUMERIC NOT NULL,
+  rollover BOOLEAN DEFAULT false,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_budgets_user_id ON public.budgets (user_id);
+
 -- 4B. IDEMPOTENT COLUMN MIGRATIONS FOR EXISTING INSTALLATIONS
 ALTER TABLE public.users ADD COLUMN IF NOT EXISTS bio TEXT;
 ALTER TABLE public.accounts ADD COLUMN IF NOT EXISTS institution_name TEXT;
@@ -118,6 +133,10 @@ CREATE POLICY "Public access for transactions" ON public.transactions FOR ALL US
 DROP POLICY IF EXISTS "Public access for categories" ON public.categories;
 CREATE POLICY "Public access for categories" ON public.categories FOR ALL USING (true) WITH CHECK (true);
 
+ALTER TABLE public.budgets ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public access for budgets" ON public.budgets;
+CREATE POLICY "Public access for budgets" ON public.budgets FOR ALL USING (true) WITH CHECK (true);
+
 -- 6. GRANT TABLE PRIVILEGES TO CLIENT ROLES (anon & authenticated)
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
@@ -136,5 +155,6 @@ BEGIN
     BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.accounts; EXCEPTION WHEN duplicate_object THEN NULL; END;
     BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.transactions; EXCEPTION WHEN duplicate_object THEN NULL; END;
     BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.categories; EXCEPTION WHEN duplicate_object THEN NULL; END;
+    BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.budgets; EXCEPTION WHEN duplicate_object THEN NULL; END;
   END IF;
 END $$;

@@ -3,7 +3,7 @@ import {
   Receipt, 
   Landmark, 
   Plus, 
-  FolderTree, 
+  BarChart3, 
   Settings2 
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
@@ -41,18 +41,18 @@ export const MobileNav: React.FC = () => {
           </span>
         </button>
 
-        {/* Tab 2: Accounts */}
+        {/* Tab 2: Analytics */}
         <button
-          onClick={() => handleTabClick('accounts')}
+          onClick={() => handleTabClick('analytics')}
           className={`flex flex-col items-center justify-center w-16 py-1 rounded-xl transition-all duration-150 ${
-            activeTab === 'accounts'
+            activeTab === 'analytics'
               ? 'text-zinc-950 dark:text-white font-semibold'
               : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
           }`}
         >
-          <Landmark size={20} strokeWidth={activeTab === 'accounts' ? 2.5 : 1.75} />
+          <BarChart3 size={20} strokeWidth={activeTab === 'analytics' ? 2.5 : 1.75} />
           <span className="text-[11px] mt-0.5 tracking-tight font-medium truncate">
-            {t('accounts', language)}
+            {t('analytics', language)}
           </span>
         </button>
 
@@ -67,18 +67,18 @@ export const MobileNav: React.FC = () => {
           </button>
         </div>
 
-        {/* Tab 3: Categories */}
+        {/* Tab 3: Accounts */}
         <button
-          onClick={() => handleTabClick('categories')}
+          onClick={() => handleTabClick('accounts')}
           className={`flex flex-col items-center justify-center w-16 py-1 rounded-xl transition-all duration-150 ${
-            activeTab === 'categories'
+            activeTab === 'accounts'
               ? 'text-zinc-950 dark:text-white font-semibold'
               : 'text-zinc-400 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300'
           }`}
         >
-          <FolderTree size={20} strokeWidth={activeTab === 'categories' ? 2.5 : 1.75} />
+          <Landmark size={20} strokeWidth={activeTab === 'accounts' ? 2.5 : 1.75} />
           <span className="text-[11px] mt-0.5 tracking-tight font-medium truncate">
-            {t('categories', language)}
+            {t('accounts', language)}
           </span>
         </button>
 

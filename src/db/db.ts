@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import { Account, Transaction, Category, SavedFilter, AppSettings, UserProfile, SyncQueueItem } from '@contracts/api';
+import { Account, Transaction, Category, SavedFilter, AppSettings, UserProfile, SyncQueueItem, Budget } from '@contracts/api';
 
 export class ApexDatabase extends Dexie {
   accounts!: Table<Account, string>;
@@ -9,6 +9,7 @@ export class ApexDatabase extends Dexie {
   settings!: Table<{ key: string; value: any }, string>;
   users!: Table<UserProfile, string>;
   syncQueue!: Table<SyncQueueItem, string>;
+  budgets!: Table<Budget, string>;
 
   constructor() {
     super('ApexFinanceDB');
@@ -35,6 +36,16 @@ export class ApexDatabase extends Dexie {
       settings: 'key',
       users: 'id, email, name, role, createdAt',
       syncQueue: 'id, table, entityId, operation, userId, timestamp',
+    });
+    this.version(4).stores({
+      accounts: 'id, userId, name, type, currency, isArchived, createdAt',
+      transactions: 'id, userId, type, amount, date, accountId, toAccountId, categoryId, subcategoryId, merchant, status, createdAt, *tags',
+      categories: 'id, userId, name, type, parentId, order',
+      savedFilters: 'id, userId, name, createdAt',
+      settings: 'key',
+      users: 'id, email, name, role, createdAt',
+      syncQueue: 'id, table, entityId, operation, userId, timestamp',
+      budgets: 'id, userId, categoryId, month, currency, updatedAt',
     });
   }
 }

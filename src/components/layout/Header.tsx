@@ -13,7 +13,9 @@ import {
   User,
   ShieldCheck,
   RefreshCw,
-  LogOut
+  LogOut,
+  FolderTree,
+  BarChart3
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useLedgerStore } from '../../store/useLedgerStore';
@@ -42,6 +44,7 @@ export const Header: React.FC = () => {
     setAdminPanelOpen,
     isCloudSyncing,
     setCloudSyncStatus,
+    setActiveTab,
     resetSessionState,
   } = useAppStore();
 
@@ -232,6 +235,31 @@ export const Header: React.FC = () => {
                     </div>
                   </button>
                 )}
+
+                <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-1" />
+
+                {/* Quick View Shortcuts: Analytics & Categories */}
+                <button
+                  onClick={() => {
+                    setActiveTab('analytics');
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                >
+                  <BarChart3 size={15} className="text-zinc-400" />
+                  <span className="font-semibold">{t('analytics', language)}</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab('categories');
+                    setIsMenuOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 hover:text-zinc-950 dark:hover:text-white transition-colors"
+                >
+                  <FolderTree size={15} className="text-zinc-400" />
+                  <span className="font-semibold">{t('categories', language)}</span>
+                </button>
 
                 <div className="h-px bg-zinc-100 dark:bg-zinc-800 my-1" />
 

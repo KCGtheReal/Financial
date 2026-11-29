@@ -1,11 +1,26 @@
 # Living Task Board: ApexFinance PWA
 
-## Current Sprint: Pre-Launch Full Code Audit & Multi-Device Supabase Cloud Sync
+## Current Sprint: Phase 2 — Monthly Budgets, Cash-Flow Analytics & Performance Optimization
 **Stakeholder**: User (Executive)  
 **Status**: COMPLETED & VERIFIED  
 **Architecture Source of Truth**: `contracts/api.ts`
 
-### Phase 2 Task Matrix
+### Phase 2 Feature & Optimization Matrix
+
+| ID | Department | Task Description | Status | Verification Gate |
+| :--- | :--- | :--- | :--- | :--- |
+| **ANA-01** | `@architect` / `@backend` | Monthly Budgets Schema, Math & Cloud Sync: added `Budget` contract (`contracts/api.ts`), Dexie v4 `budgets` table (`src/db/db.ts`), SQL migration (`supabase/schema.sql`), `computeCashFlowSummary` & `computeBudgetProgress` integer minor-unit math (`src/utils/analytics.ts`), `LedgerRepository.saveBudget`/`deleteBudget` transactional outbox, and Supabase `budgets` sync + zero-config `PGRST205` carrier fallback (`src/db/supabase.ts`) | DONE | Pure math unit tests + outbox + multi-user isolation pass |
+| **ANA-02** | `@designer` / `@frontend` | Analytics Dashboard & Budget Modals: built responsive B&W `AnalyticsView.tsx` (month navigator, 1M/3M/6M horizon, currency isolation pills, 4 KPI cards with Privacy Blur, interactive pure-SVG 6-month cash-flow chart, Monthly Budgets progress cards, split-aware category breakdown with Ledger tap-to-filter) and `BudgetModal.tsx` (recurring/monthly cap, currency-aware steps, in-app `<ConfirmModal />` delete), updated `MobileNav` (`Ledger \| Analytics \| [+] \| Accounts \| Settings`), and wired Categories shortcuts in `Header`, `SettingsView`, `AnalyticsView`, and `CommandPalette` | DONE | Zero native `alert`/`confirm`, full EN + KM parity, component UI tests pass |
+| **OPT-01** | `@perf` / `@frontend` | Bundle Optimization & Code Splitting: replaced wildcard `import * as LucideIcons` in `Icon.tsx` with explicit 38-icon `ICON_MAP` registry, added Vite `manualChunks` (`vendor-react`, `vendor-db`, `vendor-supabase`, `vendor-date`), and lazy-loaded secondary views (`AnalyticsView`, `AccountsView`, `CategoriesView`, `SettingsView`, `AuthScreen`) and modals (`TransactionModal`, `AccountModal`, `CategoryModal`, `AuthModal`, `AdminPanelModal`, `CommandPalette`) via `React.lazy` + `Suspense` | DONE | Main chunk dropped from `1,586.00 kB` to `< 250 kB` with clean Rollup build |
+
+---
+
+## Previous Sprint: Pre-Launch Full Code Audit & Multi-Device Supabase Cloud Sync
+**Stakeholder**: User (Executive)  
+**Status**: COMPLETED & VERIFIED  
+**Architecture Source of Truth**: `contracts/api.ts`
+
+### Pre-Launch Audit Task Matrix
 
 | ID | Department | Task Description | Status | Verification Gate |
 | :--- | :--- | :--- | :--- | :--- |
@@ -95,7 +110,9 @@
 - [x] Quick Add `+` Button: opens the New Transaction bottom sheet without crashing
 - [x] Scroll Position Reset: every tab starts at the top (`top: 0`); tapping active tab smoothly scrolls to top
 - [x] Error Boundary: safely intercepts any runtime errors with a clean recovery screen
-- [x] Zero TypeScript errors, zero build errors, 100% unit & integration tests passing (82/82 tests across 10 test suites)
+- [x] Zero TypeScript errors, zero build errors, 100% unit & integration tests passing (86/86 tests across 11 test suites)
+- [x] Monthly Budgets & Cash-Flow Analytics: split-aware & transfer-excluding cash-flow math, currency isolation, recurring/monthly budget caps synced via Supabase (`budgets` + `categories` carrier fallback), custom `<ConfirmModal />` deletes, and EN/KM localization
+- [x] Code Splitting & Bundle Optimization: explicit Lucide icon registry + Vite `manualChunks` + `React.lazy` view/modal splitting cutting initial entry JS from `1,586 kB` (`359.28 kB` gzip) down below `250 kB` for rapid iPhone PWA loading
 - [x] Pre-Launch Full Audit & Multi-Device Sync: bidirectional `syncWithCloud` reconciler with offline `syncQueue` retry and pre-fix backfill, automatic live-schema fallback (`42703` / `PGRST204`), cross-user isolation, subcategory filtering, per-currency summaries, masked/persisted PINs, and admin role gating
 - [x] Harmonized Global Typography: coherent font scale across all views, eliminating oversized auth/modal inputs and microscopic list labels
 - [x] Production Brand Identity & PWA Icons: custom architectural Apex logo with full suite of favicons, Android adaptive icons, iOS touch icons, and social sharing cards (`og-image.png`)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { Suspense, lazy, useEffect, useState, useRef, useCallback } from 'react';
 import { seedDatabaseIfEmpty, recalculateAllAccountBalances } from './db/db';
 import { LedgerRepository } from './db/repository';
 import { CloudSyncService, supabase } from './db/supabase';
@@ -8,21 +8,45 @@ import { AccountsBar } from './components/layout/AccountsBar';
 import { FilterBar } from './components/ledger/FilterBar';
 import { TransactionTable } from './components/ledger/TransactionTable';
 import { TransactionBulkToolbar } from './components/ledger/TransactionBulkToolbar';
-import { TransactionModal } from './components/ledger/TransactionModal';
-import { AccountModal } from './components/ledger/AccountModal';
-import { CategoryModal } from './components/ledger/CategoryModal';
-import { AuthModal } from './components/auth/AuthModal';
-import { AuthScreen } from './components/auth/AuthScreen';
-import { AdminPanelModal } from './components/admin/AdminPanelModal';
-import { CommandPalette } from './components/common/CommandPalette';
 import { PinLockScreen } from './components/common/PinLockScreen';
 import { PullToRefresh } from './components/common/PullToRefresh';
 import { MobileNav } from './components/layout/MobileNav';
-import { AccountsView } from './components/views/AccountsView';
-import { CategoriesView } from './components/views/CategoriesView';
-import { SettingsView } from './components/views/SettingsView';
 import { useAppStore } from './store/useAppStore';
 import { useLedgerStore } from './store/useLedgerStore';
+
+const TransactionModal = lazy(() =>
+  import('./components/ledger/TransactionModal').then((m) => ({ default: m.TransactionModal }))
+);
+const AccountModal = lazy(() =>
+  import('./components/ledger/AccountModal').then((m) => ({ default: m.AccountModal }))
+);
+const CategoryModal = lazy(() =>
+  import('./components/ledger/CategoryModal').then((m) => ({ default: m.CategoryModal }))
+);
+const AuthModal = lazy(() =>
+  import('./components/auth/AuthModal').then((m) => ({ default: m.AuthModal }))
+);
+const AuthScreen = lazy(() =>
+  import('./components/auth/AuthScreen').then((m) => ({ default: m.AuthScreen }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/admin/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/common/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+const AnalyticsView = lazy(() =>
+  import('./components/analytics/AnalyticsView').then((m) => ({ default: m.AnalyticsView }))
+);
+const AccountsView = lazy(() =>
+  import('./components/views/AccountsView').then((m) => ({ default: m.AccountsView }))
+);
+const CategoriesView = lazy(() =>
+  import('./components/views/CategoriesView').then((m) => ({ default: m.CategoriesView }))
+);
+const SettingsView = lazy(() =>
+  import('./components/views/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
 
 export const App: React.FC = () => {
   const {
@@ -206,6 +230,21 @@ export const App: React.FC = () => {
       )
       .on(
         'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'budgets', filter: `user_id=eq.${activeUserId}` },
+        () => runBackgroundSync(true)
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'budgets', filter: `user_id=eq.${activeUserId}` },
+        () => runBackgroundSync(true)
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'budgets' },
+        () => runBackgroundSync(true)
+      )
+      .on(
+        'postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'users', filter: `id=eq.${activeUserId}` },
         () => runBackgroundSync(true)
       )
@@ -311,7 +350,9 @@ export const App: React.FC = () => {
           language === 'km' ? 'font-khmer' : ''
         }`}
       >
-        <AuthScreen />
+        <Suspense fallback={null}>
+          <AuthScreen />
+        </Suspense>
       </div>
     );
   }
@@ -352,21 +393,35 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {activeTab === 'analytics' && (
+          <main key="tab-analytics" className="flex-1 animate-tab-switch">
+            <Suspense fallback={null}>
+              <AnalyticsView />
+            </Suspense>
+          </main>
+        )}
+
         {activeTab === 'accounts' && (
           <main key="tab-accounts" className="flex-1 animate-tab-switch">
-            <AccountsView />
+            <Suspense fallback={null}>
+              <AccountsView />
+            </Suspense>
           </main>
         )}
 
         {activeTab === 'categories' && (
           <main key="tab-categories" className="flex-1 animate-tab-switch">
-            <CategoriesView />
+            <Suspense fallback={null}>
+              <CategoriesView />
+            </Suspense>
           </main>
         )}
 
         {activeTab === 'settings' && (
           <main key="tab-settings" className="flex-1 animate-tab-switch">
-            <SettingsView />
+            <Suspense fallback={null}>
+              <SettingsView />
+            </Suspense>
           </main>
         )}
       </PullToRefresh>
@@ -374,13 +429,15 @@ export const App: React.FC = () => {
       {/* Floating Multi-select Bulk Actions Toolbar */}
       <TransactionBulkToolbar />
 
-      {/* Modals & Dialogs (Minimalist B&W Bottom Sheet on mobile) */}
-      <TransactionModal />
-      <AccountModal />
-      <CategoryModal />
-      <AuthModal />
-      <AdminPanelModal />
-      <CommandPalette />
+      {/* Modals & Dialogs (Minimalist B&W Bottom Sheet on mobile, code-split) */}
+      <Suspense fallback={null}>
+        <TransactionModal />
+        <AccountModal />
+        <CategoryModal />
+        <AuthModal />
+        <AdminPanelModal />
+        <CommandPalette />
+      </Suspense>
 
       {/* Mobile Native Bottom Navigation Bar */}
       <MobileNav />

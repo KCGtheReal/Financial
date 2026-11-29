@@ -123,8 +123,20 @@ export interface SavedFilter {
   createdAt: string;
 }
 
-export type SyncEntityTable = 'accounts' | 'transactions' | 'categories';
+export type SyncEntityTable = 'accounts' | 'transactions' | 'categories' | 'budgets';
 export type SyncOperation = 'upsert' | 'delete';
+
+export interface Budget {
+  id: string;
+  userId?: string;
+  categoryId: string;           // Expense category ID
+  month: string;                // 'YYYY-MM' or 'recurring' (applies monthly unless month-specific override exists)
+  currency: string;             // ISO 4217 currency code
+  amount: number;               // Cap in integer minor units
+  rollover?: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface SyncQueueItem {
   id: string;                   // `${table}:${entityId}`

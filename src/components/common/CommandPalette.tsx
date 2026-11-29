@@ -14,7 +14,9 @@ import {
   Undo2, 
   Redo2, 
   FilterX,
-  ShieldCheck
+  ShieldCheck,
+  BarChart3,
+  FolderTree
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useLedgerStore } from '../../store/useLedgerStore';
@@ -37,6 +39,7 @@ export const CommandPalette: React.FC = () => {
     setCategoryModalOpen,
     resetFilter,
     setAdminPanelOpen,
+    setActiveTab,
     userProfile,
   } = useAppStore();
 
@@ -70,6 +73,26 @@ export const CommandPalette: React.FC = () => {
       action: () => {
         setCommandPaletteOpen(false);
         setQuickAddOpen(true);
+      },
+    },
+    {
+      id: 'nav-analytics',
+      title: 'Analytics & Monthly Budgets',
+      subtitle: 'Cash-flow trends, spending breakdown, and category limits',
+      icon: BarChart3,
+      action: () => {
+        setActiveTab('analytics');
+        setCommandPaletteOpen(false);
+      },
+    },
+    {
+      id: 'nav-categories',
+      title: 'Open Categories View',
+      subtitle: 'Browse and organize expense & income categories',
+      icon: FolderTree,
+      action: () => {
+        setActiveTab('categories');
+        setCommandPaletteOpen(false);
       },
     },
     {

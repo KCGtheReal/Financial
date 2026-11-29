@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { Account, Category, SyncEntityTable, SyncQueueItem, Transaction, TransactionSplit, UserProfile } from '@contracts/api';
+import { Account, Budget, Category, SyncEntityTable, SyncQueueItem, Transaction, TransactionSplit, UserProfile } from '@contracts/api';
 import { db, recalculateAllAccountBalances } from './db';
 
 // Read Vite / Vercel environment variables safely, with fallback to the configured project
@@ -40,6 +40,7 @@ interface SyncedIdsSnapshot {
   accounts: string[];
   transactions: string[];
   categories: string[];
+  budgets?: string[];
   lastSyncAt: string;
 }
 
@@ -174,6 +175,7 @@ export class CloudSyncService {
   private static usersHasExtendedCols = true;
   private static accountsHasExtendedCols = true;
   private static transactionsHasExtendedCols = true;
+  private static budgetsTableAvailable: boolean | null = null;
 
   // Serialize concurrent syncWithCloud calls per user
   private static activeSyncs = new Map<string, Promise<{ success: boolean; error?: string }>>();
@@ -347,10 +349,11 @@ export class CloudSyncService {
         accounts: Array.isArray(rec.value.accounts) ? rec.value.accounts : [],
         transactions: Array.isArray(rec.value.transactions) ? rec.value.transactions : [],
         categories: Array.isArray(rec.value.categories) ? rec.value.categories : [],
+        budgets: Array.isArray(rec.value.budgets) ? rec.value.budgets : [],
         lastSyncAt: rec.value.lastSyncAt || '',
       };
     }
-    return { accounts: [], transactions: [], categories: [], lastSyncAt: '' };
+    return { accounts: [], transactions: [], categories: [], budgets: [], lastSyncAt: '' };
   }
 
   private static async saveSyncedSnapshot(userId: string, snapshot: SyncedIdsSnapshot): Promise<void> {
@@ -363,7 +366,8 @@ export class CloudSyncService {
     if (!userId) return;
     await this.runSnapshotSerialized(async () => {
       const snap = await this.getSyncedSnapshot(userId);
-      const list = snap[table];
+      const list = snap[table] || [];
+      snap[table] = list;
       if (!list.includes(entityId)) {
         list.push(entityId);
         snap.lastSyncAt = new Date().toISOString();
@@ -376,7 +380,7 @@ export class CloudSyncService {
     if (!userId) return;
     await this.runSnapshotSerialized(async () => {
       const snap = await this.getSyncedSnapshot(userId);
-      snap[table] = snap[table].filter((id) => id !== entityId);
+      snap[table] = (snap[table] || []).filter((id) => id !== entityId);
       snap.lastSyncAt = new Date().toISOString();
       await db.settings.put({ key: `cloudSyncedState_${userId}`, value: snap });
     });
@@ -392,10 +396,11 @@ export class CloudSyncService {
 
     if (prevUserId && prevUserId !== nextUserId) {
       const customCats = (await db.categories.toArray()).filter((c) => !c.isSystem).map((c) => c.id);
-      await db.transaction('rw', [db.accounts, db.transactions, db.savedFilters, db.categories, db.syncQueue, db.settings], async () => {
+      await db.transaction('rw', [db.accounts, db.transactions, db.savedFilters, db.categories, db.budgets, db.syncQueue, db.settings], async () => {
         await db.accounts.clear();
         await db.transactions.clear();
         await db.savedFilters.clear();
+        await db.budgets.clear();
         if (customCats.length > 0) {
           await db.categories.bulkDelete(customCats);
         }
@@ -726,6 +731,32 @@ export class CloudSyncService {
           if (res.success) await this.clearQueuedOperation('accounts', item.entityId);
         }
 
+        const budgetQueuedOps = queued.filter((q) => q.table === 'budgets');
+        if (budgetQueuedOps.length > 0) {
+          if (this.budgetsTableAvailable === false) {
+            const carrierRes = await this.syncBudgetsCarrier(userId);
+            if (carrierRes.success) {
+              for (const bItem of budgetQueuedOps) {
+                await this.clearQueuedOperation('budgets', bItem.entityId);
+              }
+            }
+          } else {
+            for (const item of upserts.filter((q) => q.table === 'budgets')) {
+              const b = await db.budgets.get(item.entityId);
+              if (b) {
+                const res = await this.syncBudget(b, userId);
+                if (res.success) await this.clearQueuedOperation('budgets', item.entityId);
+              } else {
+                await this.clearQueuedOperation('budgets', item.entityId);
+              }
+            }
+            for (const item of deletes.filter((q) => q.table === 'budgets')) {
+              const res = await this.deleteCloudBudget(item.entityId, userId);
+              if (res.success) await this.clearQueuedOperation('budgets', item.entityId);
+            }
+          }
+        }
+
         // Refresh remaining queued items after flush
         const remainingQueue = await db.syncQueue.where('userId').equals(userId).toArray();
         const remainingQueueIds = new Set(remainingQueue.map((q) => q.id));
@@ -798,16 +829,28 @@ export class CloudSyncService {
         }
 
         // 3. Fetch Cloud Data for this user (abort merge cleanly on any query error!)
-        const [accRes, catRes, txRes] = await Promise.all([
+        const budgetsQueryPromise =
+          this.budgetsTableAvailable === false
+            ? Promise.resolve({ data: null as any[] | null, error: { code: 'PGRST205' } as any })
+            : supabase.from('budgets').select('*').eq('user_id', userId);
+
+        const [accRes, catRes, txRes, bgtRes] = await Promise.all([
           supabase.from('accounts').select('*').eq('user_id', userId),
           supabase.from('categories').select('*').eq('user_id', userId),
           supabase.from('transactions').select('*').eq('user_id', userId),
+          budgetsQueryPromise,
         ]);
 
         if (accRes.error || catRes.error || txRes.error) {
           const msg = accRes.error?.message || catRes.error?.message || txRes.error?.message || 'Fetch error';
           console.error('Cloud fetch error during sync:', msg);
           return { success: false, error: msg };
+        }
+
+        if (bgtRes.error && isMissingTableError(bgtRes.error)) {
+          this.budgetsTableAvailable = false;
+        } else if (!bgtRes.error) {
+          this.budgetsTableAvailable = true;
         }
 
         // If user saved/edited/deleted locally while network fetch was in flight, avoid merging stale cloud state; re-run cleanly
@@ -817,13 +860,45 @@ export class CloudSyncService {
         }
 
         const cloudAccountsRaw = accRes.data || [];
-        const cloudCategoriesRaw = catRes.data || [];
+        const rawCategoriesAll = catRes.data || [];
+        const budgetCarrierId = `__apex_budgets__${userId}`;
+        const budgetCarrierRow = rawCategoriesAll.find(
+          (c: any) => c.id === budgetCarrierId || c.name === '__apex_budgets__'
+        );
+        const cloudCategoriesRaw = rawCategoriesAll.filter(
+          (c: any) => c.id !== budgetCarrierId && c.name !== '__apex_budgets__'
+        );
         const cloudTxsRaw = txRes.data || [];
+
+        let cloudBudgetsRaw: Budget[] = [];
+        if (this.budgetsTableAvailable && !bgtRes.error && Array.isArray(bgtRes.data)) {
+          cloudBudgetsRaw = bgtRes.data.map((b: any) => ({
+            id: b.id,
+            userId,
+            categoryId: b.category_id,
+            month: b.month,
+            currency: b.currency,
+            amount: Number(b.amount ?? 0),
+            rollover: Boolean(b.rollover),
+            createdAt: b.created_at,
+            updatedAt: b.updated_at,
+          }));
+        } else if (budgetCarrierRow?.color) {
+          try {
+            const parsed = JSON.parse(budgetCarrierRow.color);
+            if (Array.isArray(parsed)) {
+              cloudBudgetsRaw = parsed.map((b: any) => ({ ...b, userId }));
+            }
+          } catch {
+            cloudBudgetsRaw = [];
+          }
+        }
 
         const snapshot = await this.getSyncedSnapshot(userId);
         const prevSyncedAccSet = new Set(snapshot.accounts);
         const prevSyncedCatSet = new Set(snapshot.categories);
         const prevSyncedTxSet = new Set(snapshot.transactions);
+        const prevSyncedBudgetSet = new Set(snapshot.budgets || []);
 
         // ============================================================
         // 4. RECONCILE ACCOUNTS (BEFORE TRANSACTIONS DUE TO FK!)
@@ -1142,6 +1217,64 @@ export class CloudSyncService {
           await db.transactions.where('toAccountId').anyOf(accountIdsToDeleteLocally).delete();
         }
 
+        // 6B. RECONCILE BUDGETS
+        const localBudgets = await db.budgets.toArray();
+        const userLocalBudgets = localBudgets.filter((b) => !b.userId || b.userId === userId);
+        const localBudgetMap = new Map(userLocalBudgets.map((b) => [b.id, b]));
+        const cloudBudgetMap = new Map(cloudBudgetsRaw.map((b) => [b.id, b]));
+
+        const budgetsToSaveLocally: Budget[] = [];
+        const budgetsToPush: Budget[] = [];
+        const budgetIdsToDeleteLocally: string[] = [];
+
+        for (const localBudget of userLocalBudgets) {
+          const qKey = `budgets:${localBudget.id}`;
+          if (remainingQueueIds.has(qKey)) continue;
+
+          const cloudB = cloudBudgetMap.get(localBudget.id);
+          if (!cloudB) {
+            if (prevSyncedBudgetSet.has(localBudget.id)) {
+              budgetIdsToDeleteLocally.push(localBudget.id);
+            } else {
+              budgetsToPush.push({ ...localBudget, userId });
+            }
+          } else {
+            const cTs = toTimestampMs(cloudB.updatedAt);
+            const lTs = toTimestampMs(localBudget.updatedAt);
+            if (cTs > lTs) {
+              budgetsToSaveLocally.push({ ...cloudB, userId });
+            } else if (lTs > cTs + 1000 || !localBudget.userId) {
+              budgetsToPush.push({ ...localBudget, userId });
+            }
+          }
+        }
+
+        for (const cloudB of cloudBudgetsRaw) {
+          const qKey = `budgets:${cloudB.id}`;
+          if (remainingQueueIds.has(qKey)) continue;
+          if (!localBudgetMap.has(cloudB.id)) {
+            budgetsToSaveLocally.push({ ...cloudB, userId });
+          }
+        }
+
+        let pushedBudgetsOk = true;
+        if (budgetIdsToDeleteLocally.length > 0) {
+          await db.budgets.bulkDelete(budgetIdsToDeleteLocally);
+        }
+        if (budgetsToSaveLocally.length > 0) {
+          await db.budgets.bulkPut(budgetsToSaveLocally);
+        }
+        if (budgetsToPush.length > 0) {
+          await db.budgets.bulkPut(budgetsToPush);
+          if (this.budgetsTableAvailable === false) {
+            const carrierRes = await this.syncBudgetsCarrier(userId);
+            pushedBudgetsOk = carrierRes.success;
+          } else {
+            const bRes = await this.syncBudgetsBatch(budgetsToPush, userId);
+            pushedBudgetsOk = bRes.success;
+          }
+        }
+
         // 7. Recompute exact local account balances without changing timestamps on unchanged accounts
         await recalculateAllAccountBalances();
 
@@ -1164,12 +1297,19 @@ export class CloudSyncService {
             ...(pushedTxsOk ? txsToPush.map((t) => t.id) : []),
           ])
         );
+        const nextBudgetIds = Array.from(
+          new Set([
+            ...cloudBudgetsRaw.map((b) => b.id),
+            ...(pushedBudgetsOk ? budgetsToPush.map((b) => b.id) : []),
+          ])
+        );
 
         if (this.localMutationEpoch === epochAtStart) {
           await this.saveSyncedSnapshot(userId, {
             accounts: nextAccIds,
             categories: nextCatIds,
             transactions: nextTxIds,
+            budgets: nextBudgetIds,
             lastSyncAt: new Date().toISOString(),
           });
         } else if (_retryDepth < 2) {
@@ -1523,6 +1663,123 @@ export class CloudSyncService {
       if (error) console.error('Error updating cloud user role:', error);
     } catch (err) {
       console.error('Error updating cloud user role:', err);
+    }
+  }
+
+  /**
+   * Pushes user budgets to the hidden category carrier row when public.budgets table is not yet created.
+   */
+  static async syncBudgetsCarrier(userId: string): Promise<{ success: boolean; error?: string }> {
+    if (!supabase || !userId) return { success: false, error: 'Cloud sync is not configured' };
+    try {
+      const localBudgets = (await db.budgets.toArray()).filter((b) => !b.userId || b.userId === userId);
+      const { error } = await supabase.from('categories').upsert({
+        id: `__apex_budgets__${userId}`,
+        user_id: userId,
+        name: '__apex_budgets__',
+        type: 'expense',
+        icon: 'Tag',
+        color: JSON.stringify(localBudgets),
+        parent_id: null,
+        order: -999,
+        is_system: false,
+        created_at: new Date().toISOString(),
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error' };
+    }
+  }
+
+  static async syncBudget(budget: Budget, userId: string): Promise<{ success: boolean; error?: string }> {
+    if (!supabase) return { success: false, error: 'Cloud sync is not configured' };
+    if (this.budgetsTableAvailable === false) {
+      const carrierRes = await this.syncBudgetsCarrier(userId);
+      if (carrierRes.success) await this.markEntitySynced('budgets', budget.id, userId);
+      return carrierRes;
+    }
+    try {
+      const { error } = await supabase.from('budgets').upsert({
+        id: budget.id,
+        user_id: userId,
+        category_id: budget.categoryId,
+        month: budget.month,
+        currency: budget.currency,
+        amount: budget.amount,
+        rollover: Boolean(budget.rollover),
+        created_at: budget.createdAt || new Date().toISOString(),
+        updated_at: budget.updatedAt || new Date().toISOString(),
+      });
+      if (error && isMissingTableError(error)) {
+        this.budgetsTableAvailable = false;
+        const carrierRes = await this.syncBudgetsCarrier(userId);
+        if (carrierRes.success) await this.markEntitySynced('budgets', budget.id, userId);
+        return carrierRes;
+      }
+      if (error) return { success: false, error: error.message };
+      this.budgetsTableAvailable = true;
+      await this.markEntitySynced('budgets', budget.id, userId);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error' };
+    }
+  }
+
+  static async syncBudgetsBatch(budgets: Budget[], userId: string): Promise<{ success: boolean; error?: string }> {
+    if (!supabase || budgets.length === 0) return { success: true };
+    if (this.budgetsTableAvailable === false) {
+      return this.syncBudgetsCarrier(userId);
+    }
+    try {
+      const payloads = budgets.map((b) => ({
+        id: b.id,
+        user_id: userId,
+        category_id: b.categoryId,
+        month: b.month,
+        currency: b.currency,
+        amount: b.amount,
+        rollover: Boolean(b.rollover),
+        created_at: b.createdAt || new Date().toISOString(),
+        updated_at: b.updatedAt || new Date().toISOString(),
+      }));
+      const { error } = await supabase.from('budgets').upsert(payloads);
+      if (error && isMissingTableError(error)) {
+        this.budgetsTableAvailable = false;
+        return this.syncBudgetsCarrier(userId);
+      }
+      if (error) return { success: false, error: error.message };
+      this.budgetsTableAvailable = true;
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error' };
+    }
+  }
+
+  static async deleteCloudBudget(budgetId: string, userId?: string): Promise<{ success: boolean; error?: string }> {
+    if (!supabase) return { success: false, error: 'Cloud sync is not configured' };
+    if (this.budgetsTableAvailable === false) {
+      if (!userId) return { success: false, error: 'Missing userId' };
+      const carrierRes = await this.syncBudgetsCarrier(userId);
+      if (carrierRes.success) await this.unmarkEntitySynced('budgets', budgetId, userId);
+      return carrierRes;
+    }
+    try {
+      const { error } = await supabase.from('budgets').delete().eq('id', budgetId);
+      if (error && isMissingTableError(error)) {
+        this.budgetsTableAvailable = false;
+        if (userId) {
+          const carrierRes = await this.syncBudgetsCarrier(userId);
+          if (carrierRes.success) await this.unmarkEntitySynced('budgets', budgetId, userId);
+          return carrierRes;
+        }
+        return { success: false, error: 'Missing budgets table' };
+      }
+      if (error) return { success: false, error: error.message };
+      if (userId) await this.unmarkEntitySynced('budgets', budgetId, userId);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error' };
     }
   }
 
